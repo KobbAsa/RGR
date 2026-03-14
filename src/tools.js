@@ -1,15 +1,17 @@
 const crypto = require('crypto');
 
-// Network Topology
-// A <-> B <-> C <-> D <-> E
-//             |
-//             +-----> E
+// New Topology
+//
+// Double Star
+//
 const TOPOLOGY = {
-    'NodeA': { port: 3000, neighbors: [3001] },
-    'NodeB': { port: 3001, neighbors: [3000, 3002] },
-    'NodeC': { port: 3002, neighbors: [3001, 3003, 3004] },
-    'NodeD': { port: 3003, neighbors: [3002, 3004] },
-    'NodeE': { port: 3004, neighbors: [3002, 3003] }
+    'NodeA': { port: 3000, neighbors: [3001, 3002, 3003] }, // Hub 1
+    'NodeB': { port: 3001, neighbors: [3000, 3004, 3005, 3006] }, // Hub 2
+    'NodeC': { port: 3002, neighbors: [3000] },
+    'NodeD': { port: 3003, neighbors: [3000] },
+    'NodeE': { port: 3004, neighbors: [3001] },
+    'NodeF': { port: 3005, neighbors: [3001] },
+    'NodeG': { port: 3006, neighbors: [3001] }
 };
 
 const PACKET_SIZE = 128; // Simulate radio packet limit

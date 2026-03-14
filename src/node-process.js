@@ -16,6 +16,7 @@ const MY_CERT = CA.issue(MY_ID, MY_KEYS.publicKey.export({ type: 'pkcs1', format
 
 const neighborSockets = new Map();
 const sessions = new Map();
+const reassemblyBuffers = new Map();
 
 // Helper to visualize certificates in logs
 function printCertInfo(cert) {
@@ -39,8 +40,15 @@ function connectToNeighbors() {
     const neighbors = TOPOLOGY[MY_ID].neighbors;
     neighbors.forEach(port => {
         if (port > MY_PORT) {
-            const socket = net.createConnection({ port }, () => { });
-            handleConnection(socket);
+            const socket = net.createConnection({ port }, () => {
+                console.log(`[${MY_ID}] Connected to neighbor on port ${port}`);
+                handleConnection(socket);
+            });
+
+            socket.on('error', (err) => {
+                // We don't need to crash, just log and skip
+                // The server part of the neighbor will eventually connect to us
+            });
         }
     });
 }
@@ -53,10 +61,15 @@ function handleConnection(socket) {
         let lines = buffer.split('\n');
         buffer = lines.pop();
         for (let line of lines) {
-            if (line.trim()) processPacket(JSON.parse(line));
+            if (line.trim()) {
+                try {
+                    processPacket(JSON.parse(line));
+                } catch (e) { /* skip corrupted packets */ }
+            }
         }
     });
-    socket.on('error', () => {});
+
+    socket.on('error', () => { });
 }
 
 // --- 4. ROUTING (BFS) ---
@@ -91,28 +104,33 @@ function getNextHop(targetId) {
 
 // --- 5. SENDING PACKETS ---
 function sendPacket(toId, type, payload, originalSender = MY_ID) {
+    // Determine the next hop in the Double Star topology using BFS
     const nextHopPort = getNextHop(toId);
-    if (!nextHopPort) return console.error(`[${MY_ID}] No route to ${toId}`);
+    if (!nextHopPort) {
+        console.error(`[${MY_ID}] Routing error: No path to ${toId}`);
+        return;
+    }
 
+    const fullMsg = JSON.stringify({ from: originalSender, to: toId, type, payload });
+
+    // Establish a TCP connection to the neighbor (next hop)
     const client = net.createConnection({ port: nextHopPort }, () => {
-        const msg = JSON.stringify({ from: originalSender, to: toId, type, payload });
+        console.log(`[${MY_ID}] 📡 Sending ${fullMsg.length} bytes to ${toId} via port ${nextHopPort}`);
 
-        // Simulating slow radio connection (Fragmentation)
-        const chunks = [];
-        for (let i = 0; i < msg.length; i += PACKET_SIZE) {
-            chunks.push(msg.substring(i, i + PACKET_SIZE));
+        for (let i = 0; i < fullMsg.length; i += PACKET_SIZE) {
+            const chunk = fullMsg.substring(i, i + PACKET_SIZE);
+            client.write(chunk);
         }
 
-        chunks.forEach((chunk, index) => {
-            setTimeout(() => {
-                if (index === 0) {
-                    client.write(msg + '\n');
-                    client.end();
-                }
-            }, index * 50);
-        });
+        // Append a newline character as a frame delimiter for the receiver's buffer
+        client.write('\n');
+        client.end();
     });
-    client.on('error', () => {});
+
+    // Silent error handling for connection drops or unreachable neighbors
+    client.on('error', () => {
+        console.error(`[${MY_ID}] Failed to connect to neighbor on port ${nextHopPort}`);
+    });
 }
 
 // --- 6. TLS LOGIC & HANDSHAKE STEPS ---

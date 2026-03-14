@@ -1,7 +1,7 @@
 const { spawn } = require('child_process');
 const crypto = require('crypto');
 
-const nodes = ['NodeA', 'NodeB', 'NodeC', 'NodeD', 'NodeE'];
+const nodes = ['NodeA', 'NodeB', 'NodeC', 'NodeD', 'NodeE', 'NodeF', 'NodeG'];
 const processes = [];
 
 console.log("=== STARTING NETWORK SIMULATION (TLS HANDSHAKE) ===");
@@ -30,23 +30,24 @@ nodes.forEach(nodeId => {
     processes.push({ id: nodeId, proc: p });
 });
 
-// Task 1: TLS Handshake A -> E
+// Task 1: TLS Handshake
 setTimeout(() => {
-    console.log("\n>>> TASK 1: NodeA initiates TLS Handshake with NodeE (Routing: A->B->C->E)...");
-    const nodeA = processes.find(p => p.id === 'NodeA');
-    nodeA.proc.stdin.write("connect NodeE\n");
-}, 3000);
+    console.log("\n>>> TASK 1: NodeC (Leaf 1) initiates TLS with NodeG (Leaf 2)...");
+    console.log(">>> Expected Route: NodeC -> NodeA -> NodeB -> NodeG");
+    const nodeC = processes.find(p => p.id === 'NodeC');
+    nodeC.proc.stdin.write("connect NodeG\n");
+}, 4000)
 
 // Task 2: Broadcast
 setTimeout(() => {
-    console.log("\n>>> TASK 2: NodeC broadcasts a message...");
-    const nodeC = processes.find(p => p.id === 'NodeC');
-    nodeC.proc.stdin.write("broadcast\n");
-}, 12000); // More time for handshake logs to finish
+    console.log("\n>>> TASK 2: NodeB (Hub 2) broadcasts to everyone...");
+    const nodeB = processes.find(p => p.id === 'NodeB');
+    nodeB.proc.stdin.write("broadcast\n");
+}, 15000);
 
 // Shutdown
 setTimeout(() => {
     console.log("\n--- Stopping Network ---");
     processes.forEach(p => p.proc.kill());
     process.exit();
-}, 18000);
+}, 25000);
